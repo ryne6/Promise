@@ -9,6 +9,10 @@ enum Status {
 type Resolve<T> = (value: T | PromiseLike<T>) => void
 type Reject = (reason?: any) => void;
 
+function isPromise(value: any): value is PromiseLike<any> {
+  return value instanceof Promise2025 || (typeof value === 'object' && value !== null && typeof value.then === 'function')
+}
+
 class Promise2025<T> {
   constructor(fn: Fn) {
     // 设置默认
@@ -110,6 +114,106 @@ class Promise2025<T> {
     });
 
     return promise
+  }
+
+  all(promises: PromiseLike<any>[]) {
+    return new Promise((resolve, reject) => {
+      if (promises.length === 0) {
+        resolve([]);
+        return;
+      }
+
+      const results = new Array(promises.length);
+      let count = 0;
+
+      promises.forEach((p, i) => {
+        Promise.resolve(p)
+          .then(value => {
+            results[i] = value;
+            count++;
+            if (count === promises.length) {
+              resolve(results);
+            }
+          })
+          .catch(reject); // 有一个失败就直接 reject
+      });
+    });
+  }
+
+
+  any(promises: PromiseLike<any>[]) {
+    return new Promise((resolve, reject) => {
+      if (promises.length === 0) {
+        reject(new AggregateError([], 'All promises were rejected'));
+        return;
+      }
+
+      let count = 0;
+      const errors = new Array(promises.length);
+
+      promises.forEach((p, i) => {
+        Promise.resolve(p)
+          .then(resolve)
+          .catch(err => {
+            errors[i] = err;
+            count++;
+            if (count === promises.length) {
+              reject(new AggregateError(errors, 'All promises were rejected'));
+            }
+          });
+      });
+    });
+  }
+
+  race(promises: PromiseLike<T>[]) {
+    return new Promise((resolve, reject) => {
+      if (promises.length === 0) return; // 永远 pending
+      for (const p of promises) {
+        Promise.resolve(p).then(resolve, reject);
+      }
+    });
+  }
+
+  allSettled(promises: PromiseLike<any>[]) {
+    return new Promise((resolve) => {
+      const result = new Array(promises.length);
+      let count = 0;
+
+      promises.forEach((p, i) => {
+        Promise.resolve(p)
+          .then(value => {
+            result[i] = { status: 'fulfilled', value };
+          })
+          .catch(reason => {
+            result[i] = { status: 'rejected', reason };
+          })
+          .finally(() => {
+            count++;
+            if (count === promises.length) {
+              resolve(result);
+            }
+          });
+      });
+    });
+  }
+
+  withResolvers() {
+    let resolve, reject;
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  try(fn: Function, ...args: any[]) {
+    return new Promise((resolve, reject) => {
+      try {
+        resolve(fn(...args))
+      } catch (err) {
+        reject(err);
+      }
+    });
   }
 }
 
